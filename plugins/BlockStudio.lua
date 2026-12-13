@@ -1,4 +1,4 @@
--- Block Studio PRE1 | Rustudio local plugin | GPL-3.0-only
+-- Block Studio PRE2 | Rustudio local plugin | GPL-3.0-only
 -- Offline visual Luau authoring. No HTTP or AI calls.
 local Http = game:GetService("HttpService")
 local Selection = game:GetService("Selection")
@@ -88,7 +88,7 @@ local function q(v) return string.format("%q",v) end
 local function key(v) assert(#v>0,"Nome vazio");return q(v) end
 local function generate(v)
     validate(v)
-    local out={"-- Block Studio PRE1 | generated Luau","-- Edite os blocos pelo plugin."}
+    local out={"-- Block Studio PRE2 | generated Luau","-- Edite os blocos pelo plugin."}
     local offset=0
     if v.event=="join" then table.insert(out,'game:GetService("Players").PlayerAdded:Connect(function(player)');offset=1
     elseif v.event=="touch" then table.insert(out,"script.Parent.Touched:Connect(function(hit)");offset=1
@@ -164,50 +164,68 @@ local function relocate(from,to)
     for i,b in ipairs(group) do table.insert(doc.blocks,dest+i-1,b) end
     selected=dest
 end
+
+-- No TextBox, CaptureFocus or native IME: the editor owns every input surface.
 local toolbar=plugin:CreateToolbar("Block Studio")
-local toggle=toolbar:CreateButton("BlockStudio","Programacao visual em blocos","", "Block Studio")
+local toggle=toolbar:CreateButton("BlockStudio","Programacao visual em blocos","","Block Studio")
 toggle.ClickableWhenViewportHidden=true
-local widget=plugin:CreateDockWidgetPluginGui("BlockStudioPRE1",DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,false,520,600,280,300))
-widget.Title="Block Studio | PRE1"
-local C={bg=Color3.fromRGB(24,26,34),panel=Color3.fromRGB(35,39,50),text=Color3.fromRGB(243,245,250),muted=Color3.fromRGB(170,181,201),accent=Color3.fromRGB(79,99,178),green=Color3.fromRGB(45,132,97),red=Color3.fromRGB(152,62,76)}
+local widget=plugin:CreateDockWidgetPluginGui("BlockStudioPRE1",DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,false,650,470,320,240))
+widget.Title="Block Studio | PRE2"
+local C={
+ bg=Color3.fromRGB(21,23,30),canvas=Color3.fromRGB(29,32,41),panel=Color3.fromRGB(37,40,50),
+ line=Color3.fromRGB(52,55,66),text=Color3.fromRGB(245,246,250),muted=Color3.fromRGB(170,179,196),
+ accent=Color3.fromRGB(116,91,199),green=Color3.fromRGB(40,139,97),red=Color3.fromRGB(156,60,76)
+}
+colors.Eventos=Color3.fromRGB(211,151,43)
+colors.Controle=Color3.fromRGB(205,119,43)
+colors.Dados=Color3.fromRGB(195,83,111)
+colors.Objetos=Color3.fromRGB(63,125,205)
+colors.Jogador=Color3.fromRGB(133,87,202)
+colors.Interface=Color3.fromRGB(44,148,156)
+colors.Audio=Color3.fromRGB(187,83,147)
 local function make(class,parent,props)
     local o=Instance.new(class)
     for k,v in pairs(props or {}) do o[k]=v end
     o.Parent=parent
     return o
 end
-local function rounded(o,r) make("UICorner",o,{CornerRadius=UDim.new(0,r or 6)}) end
-local function frame(parent,x,y,w,h,color)
-    return make("Frame",parent,{Position=x,Size=y,BackgroundColor3=w or C.panel,BorderSizePixel=0})
+local function rounded(o,r) make("UICorner",o,{CornerRadius=UDim.new(0,r or 7)}) end
+local function rect(parent,pos,size,color,z)
+    return make("Frame",parent,{Position=pos,Size=size,BackgroundColor3=color,BorderSizePixel=0,ZIndex=z or 1})
 end
-local root=make("Frame",widget,{Size=UDim2.fromScale(1,1),BackgroundColor3=C.bg,BorderSizePixel=0})
-local function label(parent,txt,pos,size,fs)
-    return make("TextLabel",parent,{Position=pos,Size=size,BackgroundTransparency=1,Text=txt,TextColor3=C.text,TextSize=fs or 14,Font=Enum.Font.SourceSans,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd})
+local function label(parent,txt,pos,size,fs,z)
+    return make("TextLabel",parent,{Position=pos,Size=size,BackgroundTransparency=1,Text=txt,TextColor3=C.text,TextSize=fs or 14,Font=Enum.Font.SourceSans,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=z or 2})
 end
-local function button(parent,txt,pos,size,color,callback)
-    local o=make("TextButton",parent,{Position=pos,Size=size,Text=txt,TextColor3=C.text,TextSize=15,Font=Enum.Font.SourceSansSemibold,BackgroundColor3=color or C.panel,BorderSizePixel=0,AutoButtonColor=true})
-    rounded(o);o.Activated:Connect(callback);return o
+local function button(parent,txt,pos,size,color,callback,z,fs)
+    local o=make("TextButton",parent,{Position=pos,Size=size,Text=txt,TextColor3=C.text,TextSize=fs or 15,Font=Enum.Font.SourceSansSemibold,BackgroundColor3=color or C.panel,BorderSizePixel=0,AutoButtonColor=true,ZIndex=z or 3})
+    rounded(o,6);o.Activated:Connect(callback);return o
 end
-local function input(parent,txt,pos,size,callback)
-    local o=make("TextBox",parent,{Position=pos,Size=size,Text=txt,TextColor3=C.text,TextSize=16,Font=Enum.Font.SourceSans,BackgroundColor3=C.bg,BorderSizePixel=0,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left})
-    rounded(o)
-    o.FocusLost:Connect(function() callback(o.Text) end)
-    return o
+local function scroll(parent,pos,size,dir,z)
+    return make("ScrollingFrame",parent,{Position=pos,Size=size,CanvasSize=UDim2.fromOffset(0,0),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollingDirection=dir or Enum.ScrollingDirection.Y,ZIndex=z or 2})
 end
-local function rowButtons(parent,y,items)
-    for i,item in ipairs(items) do
-        button(parent,item[1],UDim2.new((i-1)/#items,3,0,y),UDim2.new(1/#items,-6,0,32),item[3],item[2])
-    end
-end
-local title=label(root,"BLOCK STUDIO  |  PRE1",UDim2.fromOffset(9,2),UDim2.new(1,-18,0,26),19)
-local status=label(root,"Pronto. Monte os blocos e salve um Script.",UDim2.new(0,8,1,-30),UDim2.new(1,-16,0,28),13)
-status.TextWrapped=true;status.TextTruncate=Enum.TextTruncate.None
+local root=rect(widget,UDim2.fromOffset(0,0),UDim2.fromScale(1,1),C.bg)
+local header=rect(root,UDim2.fromOffset(0,0),UDim2.new(1,0,0,36),C.bg)
+local title=label(header,"Block Studio",UDim2.fromOffset(8,0),UDim2.new(1,-190,1,0),17)
+title.Font=Enum.Font.SourceSansSemibold
+local status=label(root,"Escolha uma categoria para montar o script.",UDim2.new(0,8,1,-22),UDim2.new(1,-16,0,22),12)
+status.TextColor3=C.muted
 local function notice(s) status.Text=tostring(s) end
+local body=rect(root,UDim2.fromOffset(4,38),UDim2.new(1,-8,1,-62),C.bg)
 local page="Montagem"
-local cat=1
+local paletteOpen=false
+local category="Controle"
+local zoom=1
 local render
-local body=make("Frame",root,{Position=UDim2.fromOffset(5,106),Size=UDim2.new(1,-10,1,-140),BackgroundTransparency=1})
-local function setPage(p) page=p;render() end
+local modal
+local closeModal
+local drag
+local ghost
+local rows={}
+local canvas
+local scrollPos=Vector2.new(0,0)
+local suppressUntil=0
+local function updateTitle() title.Text="Block Studio"..(dirty and " *" or "") end
+local function safeRender() if render then render() end end
 local function protect(fn)
     local ok,err=pcall(fn)
     if not ok then notice(tostring(err)) end
@@ -218,7 +236,8 @@ local function confirm(action)
 end
 local function reset()
     if not confirm("new") then return end
-    doc=fresh();selected=nil;loaded=nil;original=nil;dirty=false;undo={};redo={};page="Montagem";render();notice("Novo projeto de blocos.")
+    scrollPos=Vector2.new(0,0)
+    doc=fresh();selected=nil;loaded=nil;original=nil;dirty=false;undo={};redo={};page="Montagem";paletteOpen=false;render();notice("Novo projeto de blocos.")
 end
 local function getSelection()
     local s=Selection:Get()
@@ -232,7 +251,7 @@ local function loadSelected()
     local raw=s:GetAttribute(ATTR)
     assert(type(raw)=="string","Este script nao contem blocos salvos")
     local v=decode(raw);validate(v);generate(v)
-    doc=v;loaded=s;original=s.Source;selected=nil;dirty=false;undo={};redo={};page="Montagem";render();notice("Blocos carregados: "..s.Name)
+    scrollPos=Vector2.new(0,0);doc=v;loaded=s;original=s.Source;selected=nil;dirty=false;undo={};redo={};page="Montagem";paletteOpen=false;render();notice("Blocos carregados: "..s.Name)
 end
 local function targetFor()
     if doc.event=="touch" or doc.event=="click" then
@@ -275,9 +294,7 @@ local function save()
     pcall(function() Selection:Set({loaded}) end)
     dirty=false;pending=nil;notice("Salvo: "..loaded:GetFullName().." | use Play para testar.")
 end
-rowButtons(root,29,{{"Novo",reset},{"Abrir",function() protect(loadSelected) end},{"Salvar",function() protect(save) end,C.green}})
-rowButtons(root,67,{{"Blocos",function() setPage("Blocos") end,C.accent},{"Montagem",function() setPage("Montagem") end,C.accent},{"Luau",function() setPage("Luau") end,C.accent}})
-local function add(d)
+local function add(d, dropIndex, inside)
     if #doc.blocks>=LIMIT then notice("Limite de 120 blocos.");return end
     if d.player and doc.event~="join" then notice("Escolha evento de entrada de jogador.");return end
     if d.click and doc.event~="click" then notice("Escolha evento de clique.");return end
@@ -285,12 +302,13 @@ local function add(d)
     local b={id=d.id,depth=0,args={}}
     for _,f in ipairs(d.fields) do table.insert(b.args,f[2]) end
     local at=#doc.blocks+1
-    if selected and doc.blocks[selected] then
-        local s=doc.blocks[selected]
-        if byId[s.id].nest and s.depth<5 then b.depth=s.depth+1;at=selected+1
-        else b.depth=s.depth;at=finish(selected)+1 end
+    local anchor=dropIndex or selected
+    if anchor and doc.blocks[anchor] then
+        local s=doc.blocks[anchor]
+        if byId[s.id].nest and s.depth<5 and inside~=false then b.depth=s.depth+1;at=anchor+1
+        else b.depth=s.depth;at=finish(anchor)+1 end
     end
-    table.insert(doc.blocks,at,b);selected=at;page="Montagem";render();notice("Bloco adicionado.")
+    table.insert(doc.blocks,at,b);selected=at;page="Montagem";paletteOpen=false;render();notice("Bloco adicionado.")
 end
 local function changeEvent()
     local n=indexOfEvent(doc.event)%#events+1
@@ -320,108 +338,317 @@ local function removeSelected()
     for _=i,last do table.remove(doc.blocks,i) end
     selected=nil;render();notice("Bloco e filhos removidos. Use Desfazer para restaurar.")
 end
-local function scroll(parent,y,h)
-    local s=make("ScrollingFrame",parent,{Position=UDim2.fromOffset(0,y),Size=h,CanvasSize=UDim2.fromOffset(0,0),BackgroundColor3=C.bg,BorderSizePixel=0,ScrollBarThickness=6,ScrollingDirection=Enum.ScrollingDirection.Y})
-    return s
+
+-- A persistent, in-plugin keyboard. Only buttons and labels are used.
+-- Input is committed explicitly, never by FocusLost or a native keyboard event.
+closeModal=function()
+    if modal then modal:Destroy();modal=nil end
 end
-local rows={}
-local drag=nil
-local canvas=nil
-local scrollY=0
-local function beginDrag(i,o)
-    o.InputBegan:Connect(function(inputObject)
-        local t=inputObject.UserInputType
-        if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
-            drag={index=i,input=inputObject,startY=inputObject.Position.Y}
+local function editValue(caption,value,limit,onApply,mode)
+    closeModal()
+    local buffer=value
+    local upper=false
+    local layout=mode=="number" and "numbers" or "letters"
+    modal=rect(root,UDim2.fromOffset(0,0),UDim2.fromScale(1,1),C.bg,30)
+    modal.Active=true
+    local top=label(modal,caption,UDim2.fromOffset(8,0),UDim2.new(1,-16,0,24),16,31)
+    local preview=label(modal,"",UDim2.fromOffset(8,25),UDim2.new(1,-16,0,30),17,32)
+    preview.BackgroundColor3=C.panel;preview.BackgroundTransparency=0;rounded(preview)
+    local function refresh() preview.Text=buffer.." |" end
+    local keys=rect(modal,UDim2.fromOffset(5,58),UDim2.new(1,-10,1,-98),C.bg,31)
+    local function append(c)
+        if #buffer+#c<=limit then buffer..=c;refresh() end
+    end
+    local redraw
+    redraw=function()
+        keys:ClearAllChildren()
+        local grid
+        if layout=="numbers" then
+            grid={{"1","2","3","4","5"},{"6","7","8","9","0"},{"-","+","." ,"e","<-"},{"ABC","Limpar","Espaco"}}
+        elseif layout=="symbols" then
+            grid={{"!","?","@", "#","$","%","&","*","(",")"},{"_","-","=","+","/",":",";",",",".","'"},{"a","e","i","o","u","ç","á","é","ã","<-"},{"ABC","123","Limpar","Espaco"}}
+        else
+            grid={{"q","w","e","r","t","y","u","i","o","p"},{"a","s","d","f","g","h","j","k","l"},{"^","z","x","c","v","b","n","m","<-"},{"123","!?#","Limpar","Espaco"}}
         end
-    end)
-    o.InputEnded:Connect(function(io)
-        if not drag then return end
-        if io.UserInputType~=Enum.UserInputType.Touch and io.UserInputType~=Enum.UserInputType.MouseButton1 then return end
-        local start=drag;drag=nil
-        if math.abs(io.Position.Y-start.startY)<12 then return end
-        for j,r in pairs(rows) do
-            local y=r.AbsolutePosition.Y
-            if io.Position.Y>=y and io.Position.Y<=y+r.AbsoluteSize.Y then
-                relocate(start.index,j);render();return
+        for j,line in ipairs(grid) do
+            for i,k in ipairs(line) do
+                local special=k=="^" or k=="<-" or k=="ABC" or k=="123" or k=="!?#" or k=="Limpar" or k=="Espaco"
+                local shown=(upper and not special) and string.upper(k) or k
+                button(keys,shown,UDim2.new((i-1)/#line,2,(j-1)/#grid,2),UDim2.new(1/#line,-4,1/#grid,-4),special and C.line or C.panel,function()
+                    if k=="<-" then local p=utf8.offset(buffer,-1);if p then buffer=string.sub(buffer,1,p-1) end;refresh()
+                    elseif k=="Limpar" then buffer="";refresh()
+                    elseif k=="Espaco" then append(" ")
+                    elseif k=="^" then upper=not upper;redraw()
+                    elseif k=="ABC" then layout="letters";redraw()
+                    elseif k=="123" then layout="numbers";redraw()
+                    elseif k=="!?#" then layout="symbols";redraw()
+                    else append(shown) end
+                end,33,14)
             end
         end
+    end
+    button(modal,"Cancelar",UDim2.new(0,5,1,-36),UDim2.new(.5,-8,0,32),C.panel,closeModal,34)
+    button(modal,"Aplicar",UDim2.new(.5,3,1,-36),UDim2.new(.5,-8,0,32),C.green,function()
+        local ok,err=pcall(onApply,buffer)
+        if not ok then notice(err);top.Text=tostring(err);return end
+        closeModal();render()
+    end,34)
+    refresh();redraw()
+end
+local function editName()
+    editValue("Nome do script",doc.name,80,function(t)
+        assert(#t>0,"Nome nao pode ficar vazio")
+        if t~=doc.name then checkpoint();doc.name=t end
     end)
+end
+local function editArg(b,k,d)
+    local mode=tonumber(d.fields[k][2]) and "number" or nil
+    editValue(d.fields[k][1],b.args[k],240,function(t)
+        if t~=b.args[k] then checkpoint();b.args[k]=t end
+    end,mode)
+end
+local function chooseEvent(id)
+    if doc.event~=id then checkpoint();doc.event=id end
+    paletteOpen=false;page="Montagem";render()
+end
+local function darken(c) return Color3.new(c.R*.70,c.G*.70,c.B*.70) end
+local function pointIn(o,x,y)
+    local p,s=o.AbsolutePosition,o.AbsoluteSize
+    return x>=p.X and y>=p.Y and x<=p.X+s.X and y<=p.Y+s.Y
+end
+local function cancelDrag()
+    drag=nil
+    if ghost then ghost:Destroy();ghost=nil end
+    if canvas and canvas.Parent then canvas.ScrollingEnabled=true end
+end
+local function handleMove(io)
+    if not drag then return end
+    local t=io.UserInputType
+    if t~=Enum.UserInputType.MouseMovement and t~=Enum.UserInputType.Touch then return end
+    if t==Enum.UserInputType.Touch and drag.input~=io then return end
+    local x,y=io.Position.X,io.Position.Y
+    if not drag.moving and math.abs(x-drag.x)+math.abs(y-drag.y)<10 then return end
+    drag.moving=true
+    if canvas then canvas.ScrollingEnabled=false end
+    if not ghost then
+        ghost=label(root,drag.label,UDim2.fromOffset(0,0),UDim2.fromOffset(155,30),13,25)
+        ghost.BackgroundColor3=drag.color;ghost.BackgroundTransparency=.12;rounded(ghost)
+    end
+    local p=root.AbsolutePosition
+    ghost.Position=UDim2.fromOffset(x-p.X+8,y-p.Y-35)
+end
+local function releaseDrag(io)
+    if not drag then return end
+    local t=io.UserInputType
+    if t~=Enum.UserInputType.Touch and t~=Enum.UserInputType.MouseButton1 then return end
+    if t==Enum.UserInputType.Touch and io~=drag.input then return end
+    local d=drag
+    local x,y=io.Position.X,io.Position.Y
+    local moved=d.moving or math.abs(x-d.x)+math.abs(y-d.y)>=12
+    local target=nil
+    if moved and canvas and pointIn(canvas,x,y) then
+        for i,r in pairs(rows) do if pointIn(r,x,y) then target=i;break end end
+    end
+    local overCanvas=canvas and pointIn(canvas,x,y)
+    cancelDrag()
+    if not moved then return end
+    suppressUntil=os.clock()+.25
+    if not overCanvas then return end
+    if d.def then add(d.def,target,false)
+    elseif d.index and target then relocate(d.index,target);render() end
+end
+local function bindDrag(o,def,index,txt,color)
+    o.InputBegan:Connect(function(io)
+        local t=io.UserInputType
+        if t~=Enum.UserInputType.MouseButton1 and t~=Enum.UserInputType.Touch then return end
+        cancelDrag()
+        drag={input=io,def=def,index=index,x=io.Position.X,y=io.Position.Y,label=txt,color=color}
+    end)
+    o.InputChanged:Connect(handleMove)
+    o.InputEnded:Connect(releaseDrag)
+end
+local function tapAllowed() return os.clock()>=suppressUntil and not (drag and drag.moving) end
+local function topButton(text,x,width,fn,color)
+    return button(header,text,UDim2.new(1,x,0,4),UDim2.fromOffset(width,28),color or C.panel,fn,3,13)
+end
+topButton("Novo",-185,42,reset)
+topButton("Abrir",-140,43,function() protect(loadSelected) end)
+topButton("Salvar",-94,47,function() protect(save);updateTitle() end,C.green)
+topButton("Luau",-44,41,function() page=page=="Luau" and "Montagem" or "Luau";paletteOpen=false;render() end,C.accent)
+local catList={"Eventos","Controle","Dados","Objetos","Jogador","Interface","Audio"}
+local catNames={Eventos="Eventos",Controle="Controle",Dados="Variaveis",Objetos="Objetos",Jogador="Jogadores",Interface="Interface",Audio="Audio"}
+local function scaled(v) return math.floor(v*zoom+.5) end
+local function blockShape(parent,x,y,w,h,color,event,z)
+    z=z or 3
+    local f=rect(parent,UDim2.fromOffset(x,y),UDim2.fromOffset(w,h),color,z)
+    rounded(f,event and 10 or 5)
+    local shadow=rect(f,UDim2.new(0,0,1,-3),UDim2.new(1,0,0,3),darken(color),z+1);rounded(shadow,2)
+    if not event then
+        local notch=rect(f,UDim2.fromOffset(scaled(19),0),UDim2.fromOffset(scaled(17),scaled(5)),C.canvas,z+2);rounded(notch,2)
+    end
+    local tab=rect(f,UDim2.new(0,scaled(19),1,-2),UDim2.fromOffset(scaled(17),scaled(7)),color,z+1);rounded(tab,2)
+    return f
+end
+local function openPalette(cat)
+    if paletteOpen and category==cat then paletteOpen=false else category=cat;paletteOpen=true end
+    page="Montagem";render()
+end
+local function renderPalette(sideWidth)
+    if not paletteOpen then return end
+    local width=math.min(198,math.max(126,body.AbsoluteSize.X-sideWidth-25))
+    local p=rect(body,UDim2.fromOffset(sideWidth+4,0),UDim2.new(0,width,1,-35),C.panel,12);rounded(p,8);p.Active=true
+    label(p,catNames[category],UDim2.fromOffset(8,2),UDim2.new(1,-37,0,26),16,13)
+    button(p,"x",UDim2.new(1,-30,0,3),UDim2.fromOffset(26,25),C.line,function() paletteOpen=false;render() end,14)
+    local s=scroll(p,UDim2.fromOffset(4,32),UDim2.new(1,-8,1,-38),Enum.ScrollingDirection.Y,13)
+    local y=4
+    if category=="Eventos" then
+        for _,e in ipairs(events) do
+            button(s,e.label,UDim2.fromOffset(1,y),UDim2.new(1,-7,0,38),colors.Eventos,function() chooseEvent(e.id) end,14,12);y+=43
+        end
+    else
+        for _,d in ipairs(defs) do
+            if d.cat==category then
+                local b=button(s,"+ "..d.label,UDim2.fromOffset(1,y),UDim2.new(1,-7,0,38),colors[d.cat],function() if tapAllowed() then add(d) end end,14,12)
+                bindDrag(b,d,nil,d.label,colors[d.cat]);y+=43
+            end
+        end
+    end
+    s.CanvasSize=UDim2.fromOffset(0,y+4)
 end
 render=function()
-    if canvas and canvas.Parent then scrollY=canvas.CanvasPosition.Y end
-    canvas=nil;rows={};drag=nil
-    body:ClearAllChildren()
-    title.Text="BLOCK STUDIO  |  PRE1"..(dirty and " *" or "")
-    if page=="Blocos" then
-        label(body,"Toque em um bloco para adicionar",UDim2.fromOffset(3,0),UDim2.new(1,-6,0,25),15)
-        rowButtons(body,28,{{"<",function() cat=(cat-2)%#categories+1;render() end},{categories[cat],function() cat=cat%#categories+1;render() end,colors[categories[cat]]},{">",function() cat=cat%#categories+1;render() end}})
-        local s=scroll(body,66,UDim2.new(1,0,1,-66))
-        local y=4
-        for _,d in ipairs(defs) do
-            if d.cat==categories[cat] then
-                local desc=d.label..(d.nest and "  [grupo]" or "")
-                button(s,desc,UDim2.fromOffset(4,y),UDim2.new(1,-14,0,42),colors[d.cat],function() add(d) end)
-                y+=48
-            end
-        end
-        s.CanvasSize=UDim2.fromOffset(0,y+5)
-    elseif page=="Luau" then
-        local ok,src=pcall(generate,doc)
-        label(body,ok and "Previa do codigo gerado" or "Corrija os campos indicados",UDim2.fromOffset(4,0),UDim2.new(1,-8,0,25),15)
-        local s=scroll(body,28,UDim2.new(1,0,1,-28))
-        local h=math.max(160, (select(2,tostring(src):gsub("\n",""))+2)*22)
-        local t=make("TextBox",s,{Position=UDim2.fromOffset(5,4),Size=UDim2.new(1,-15,0,h),BackgroundColor3=C.panel,TextColor3=ok and C.text or Color3.fromRGB(255,145,145),Text=tostring(src),TextSize=15,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,MultiLine=true,TextEditable=false,ClearTextOnFocus=false,TextWrapped=true,BorderSizePixel=0})
-        s.CanvasSize=UDim2.fromOffset(0,h+10)
-    else
-        local ev=events[indexOfEvent(doc.event)]
-        local name=input(body,doc.name,UDim2.fromOffset(4,0),UDim2.new(1,-8,0,31),function(t)
-            if #t>0 and #t<=80 and t~=doc.name then checkpoint();doc.name=t;title.Text="BLOCK STUDIO  |  PRE1 *" end
-        end)
-        name.PlaceholderText="Nome do script"
-        button(body,ev.label.."  >",UDim2.fromOffset(4,36),UDim2.new(1,-8,0,36),colors.Eventos,changeEvent)
-        rowButtons(body,77,{{"Desfazer",function() historyMove(undo,redo) end},{"Refazer",function() historyMove(redo,undo) end},{"+ Bloco",function() setPage("Blocos") end,C.green}})
-        rowButtons(body,114,{{"Subir",function() if selected then local p=previous(selected);if p then relocate(selected,p);render() end end end},{"Descer",function() if selected then local n=finish(selected)+1;if doc.blocks[n] then relocate(selected,n);render() end end end},{"Encaixar",function() editDepth(1) end},{"Retirar",function() editDepth(-1) end}})
-        local s=scroll(body,151,UDim2.new(1,0,1,-151));canvas=s
-        local y=4
-        if #doc.blocks==0 then label(s,"Toque em + Bloco para comecar.",UDim2.fromOffset(6,y),UDim2.new(1,-12,0,36),15);y+=42 end
-        for i,b in ipairs(doc.blocks) do
-            local d=byId[b.id]
-            local indent=b.depth*12
-            local r=make("Frame",s,{Position=UDim2.fromOffset(4+indent,y),Size=UDim2.new(1,-14-indent,0,42),BackgroundColor3=colors[d.cat],BorderSizePixel=0})
-            rounded(r);rows[i]=r
-            local grip=button(r,"::",UDim2.fromOffset(3,4),UDim2.fromOffset(29,34),C.panel,function() selected=i;render() end)
-            beginDrag(i,grip)
-            local text=(selected==i and "> " or "")..i..". "..d.label
-            button(r,text,UDim2.fromOffset(35,4),UDim2.new(1,-39,0,34),colors[d.cat],function() selected=i;render() end)
-            y+=46
-            if selected==i then
-                for k,f in ipairs(d.fields) do
-                    label(s,f[1],UDim2.fromOffset(9+indent,y),UDim2.new(1,-20-indent,0,19),13)
-                    local box=input(s,b.args[k],UDim2.fromOffset(9+indent,y+20),UDim2.new(1,-25-indent,0,33),function(t)
-                        if doc.blocks[i]==b and #t<=240 and t~=b.args[k] then checkpoint();b.args[k]=t;title.Text="BLOCK STUDIO  |  PRE1 *" end
-                    end)
-                    y+=58
-                end
-                button(s,"Excluir bloco / grupo",UDim2.fromOffset(9+indent,y),UDim2.new(1,-25-indent,0,32),C.red,removeSelected);y+=38
-            end
-        end
-        s.CanvasSize=UDim2.fromOffset(0,y+8)
-        s.CanvasPosition=Vector2.new(0,math.min(scrollY,math.max(0,y+8-s.AbsoluteSize.Y)))
+    if canvas and canvas.Parent then scrollPos=canvas.CanvasPosition end
+    cancelDrag();canvas=nil;rows={}
+    body:ClearAllChildren();updateTitle()
+    local bw=body.AbsoluteSize.X
+    local sideWidth=bw<380 and 84 or 108
+    if page=="Luau" then
+        local ok,src=pcall(generate,doc);src=tostring(src)
+        label(body,ok and "Codigo Luau gerado" or "Corrija o bloco indicado",UDim2.fromOffset(6,0),UDim2.new(1,-12,0,24),15)
+        local sc=scroll(body,UDim2.fromOffset(4,27),UDim2.new(1,-8,1,-27),Enum.ScrollingDirection.XY)
+        local lines,maxChars=0,0
+        for line in (src.."\n"):gmatch("(.-)\n") do lines+=1;maxChars=math.max(maxChars,#line) end
+        local w=math.max(bw-25,maxChars*8+24)
+        local h=math.max(50,lines*19+18)
+        local text=label(sc,src,UDim2.fromOffset(7,5),UDim2.fromOffset(w,h),14)
+        text.Font=Enum.Font.Code;text.TextYAlignment=Enum.TextYAlignment.Top;text.TextTruncate=Enum.TextTruncate.None
+        if not ok then text.TextColor3=Color3.fromRGB(255,145,145) end
+        sc.CanvasSize=UDim2.fromOffset(w+12,h+10)
+        return
     end
+    local side=rect(body,UDim2.fromOffset(0,0),UDim2.new(0,sideWidth,1,0),C.bg)
+    local cats=scroll(side,UDim2.fromOffset(0,0),UDim2.fromScale(1,1))
+    for i,cat in ipairs(catList) do
+        local b=button(cats,"",UDim2.fromOffset(1,(i-1)*34),UDim2.new(1,-6,0,30),paletteOpen and category==cat and C.accent or C.panel,function() openPalette(cat) end)
+        local dot=rect(b,UDim2.fromOffset(6,11),UDim2.fromOffset(8,8),colors[cat],4);rounded(dot,4)
+        label(b,catNames[cat],UDim2.fromOffset(19,0),UDim2.new(1,-21,1,0),12,4)
+    end
+    cats.CanvasSize=UDim2.fromOffset(0,#catList*34+3)
+    local area=rect(body,UDim2.fromOffset(sideWidth+4,0),UDim2.new(1,-sideWidth-4,1,0),C.canvas);rounded(area,7)
+    local name=button(area,doc.name.."  [editar]",UDim2.fromOffset(5,3),UDim2.new(1,-10,0,25),C.panel,editName,4,12)
+    local actions=rect(area,UDim2.new(0,0,1,-34),UDim2.new(1,0,0,34),C.panel,8)
+    local items={
+        {"Undo",function() historyMove(undo,redo) end},
+        {"Redo",function() historyMove(redo,undo) end},
+        {"↑",function() if selected then local p=previous(selected);if p then relocate(selected,p);render() end end end},
+        {"↓",function() if selected then local n=finish(selected)+1;if doc.blocks[n] then relocate(selected,n);render() end end end},
+        {">",function() editDepth(1) end},
+        {"<",function() editDepth(-1) end},
+        {"X",removeSelected}
+    }
+    for i,it in ipairs(items) do
+        button(actions,it[1],UDim2.new((i-1)/#items,2,0,3),UDim2.new(1/#items,-4,0,28),i==7 and C.red or C.line,it[2],9,12)
+    end
+    canvas=scroll(area,UDim2.fromOffset(0,32),UDim2.new(1,0,1,-68),Enum.ScrollingDirection.XY,2)
+    local width=scaled(math.max(184,math.min(262,bw-sideWidth-18)))
+    local indent=scaled(18)
+    local h=scaled(36)
+    local y=8
+    local endHeight=scaled(14)
+    local open={}
+    local function closeTo(depth)
+        while #open>depth do
+            local g=table.remove(open)
+            local spine=rect(canvas,UDim2.fromOffset(g.x,g.y),UDim2.fromOffset(scaled(10),y-g.y+endHeight),g.color,3);rounded(spine,3)
+            local endcap=blockShape(canvas,g.x,y,width,endHeight,g.color,false,3)
+            y+=endHeight+scaled(3)
+        end
+    end
+    -- Lightweight dot pattern, fixed count, no per-frame work.
+    local gridW=math.max(width+indent*5+25,math.max(1,bw-sideWidth))
+    local gridH=math.min(420,math.max(150,body.AbsoluteSize.Y))
+    for gx=12,math.min(gridW,450),24 do
+        for gy=12,gridH,24 do rect(canvas,UDim2.fromOffset(gx,gy),UDim2.fromOffset(2,2),C.line,2) end
+    end
+    local ev=events[indexOfEvent(doc.event)]
+    local hat=blockShape(canvas,8,y,width,scaled(38),colors.Eventos,true)
+    local eventBtn=button(hat,ev.label,UDim2.fromOffset(7,3),UDim2.new(1,-14,1,-6),colors.Eventos,function() openPalette("Eventos") end,6,scaled(14))
+    eventBtn.TextXAlignment=Enum.TextXAlignment.Left
+    y+=scaled(38)
+    for i,b in ipairs(doc.blocks) do
+        closeTo(b.depth)
+        local d=byId[b.id]
+        local x=8+b.depth*indent
+        local fieldRows=math.ceil(#d.fields/2)
+        local bh=h+fieldRows*scaled(29)
+        local f=blockShape(canvas,x,y,width,bh,colors[d.cat],false);rows[i]=f
+        if selected==i then make("UIStroke",f,{Color=Color3.fromRGB(255,230,150),Thickness=2}) end
+        local grip=button(f,"::",UDim2.fromOffset(3,scaled(7)),UDim2.fromOffset(scaled(26),scaled(25)),darken(colors[d.cat]),function()
+            if tapAllowed() then selected=i;render() end
+        end,6,scaled(14))
+        bindDrag(grip,nil,i,d.label,colors[d.cat])
+        local head=button(f,d.label,UDim2.fromOffset(scaled(33),scaled(6)),UDim2.new(1,-scaled(39),0,scaled(26)),colors[d.cat],function() if tapAllowed() then selected=i;render() end end,6,scaled(14))
+        head.TextXAlignment=Enum.TextXAlignment.Left
+        bindDrag(head,nil,i,d.label,colors[d.cat])
+        for k,field in ipairs(d.fields) do
+            local col=(k-1)%2
+            local row=math.floor((k-1)/2)
+            local s=field[1]..": "..b.args[k]
+            local pill=button(f,s,UDim2.new(col*.5,scaled(6),0,h+row*scaled(29)),UDim2.new(.5,-scaled(12),0,scaled(25)),darken(colors[d.cat]),function() selected=i;editArg(b,k,d) end,6,scaled(12))
+            pill.TextTruncate=Enum.TextTruncate.AtEnd
+            local corner=pill:FindFirstChildOfClass("UICorner");if corner then corner.CornerRadius=UDim.new(0,scaled(12)) end
+        end
+        y+=bh
+        if d.nest then table.insert(open,{x=x,y=y-2,color=colors[d.cat]}) end
+    end
+    closeTo(0)
+    if #doc.blocks==0 then
+        local hint=label(canvas,"Escolha uma categoria e toque num bloco.",UDim2.fromOffset(12,y+13),UDim2.fromOffset(width,42),13)
+        hint.TextWrapped=true;hint.TextColor3=C.muted;y+=56
+    end
+    local maxDepth=0;for _,b in ipairs(doc.blocks) do maxDepth=math.max(maxDepth,b.depth) end
+    local contentW=width+indent*maxDepth+30
+    canvas.CanvasSize=UDim2.fromOffset(contentW,y+35)
+    canvas.CanvasPosition=Vector2.new(math.min(scrollPos.X,math.max(0,contentW-canvas.AbsoluteSize.X)),math.min(scrollPos.Y,math.max(0,y+35-canvas.AbsoluteSize.Y)))
+    button(area,"+",UDim2.new(1,-37,1,-105),UDim2.fromOffset(31,30),C.panel,function() zoom=math.min(1.4,zoom+.1);render() end,10,19)
+    button(area,"-",UDim2.new(1,-37,1,-71),UDim2.fromOffset(31,30),C.panel,function() zoom=math.max(.65,zoom-.1);render() end,10,19)
+    renderPalette(sideWidth)
 end
--- Global release fallback for desktop/touch events that leave the drag handle.
-local release=UIS.InputEnded:Connect(function(io)
-    if not drag then return end
-    if io.UserInputType~=Enum.UserInputType.Touch and io.UserInputType~=Enum.UserInputType.MouseButton1 then return end
-    local start=drag;drag=nil
-    if math.abs(io.Position.Y-start.startY)<12 then return end
-    for j,r in pairs(rows) do
-        local y=r.AbsolutePosition.Y
-        if io.Position.Y>=y and io.Position.Y<=y+r.AbsoluteSize.Y then relocate(start.index,j);render();return end
-    end
-end)
+local connections={}
+table.insert(connections,UIS.InputChanged:Connect(handleMove))
+table.insert(connections,UIS.InputEnded:Connect(releaseDrag))
+-- Resizing never destroys the input modal. Reflow only when the main panel changes size.
+local lastWidth=0
+table.insert(connections,body:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+    local w=body.AbsoluteSize.X
+    if math.abs(w-lastWidth)>15 and not modal then lastWidth=w;render() end
+end))
 toggle.Click:Connect(function() widget.Enabled=not widget.Enabled;toggle:SetActive(widget.Enabled) end)
-widget:GetPropertyChangedSignal("Enabled"):Connect(function() toggle:SetActive(widget.Enabled) end)
-plugin.Unloading:Connect(function() release:Disconnect();root:Destroy() end)
+widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+    toggle:SetActive(widget.Enabled)
+    if not widget.Enabled then closeModal();cancelDrag() else render() end
+end)
+plugin.Unloading:Connect(function()
+    for _,c in ipairs(connections) do c:Disconnect() end
+    closeModal();cancelDrag();root:Destroy()
+end)
+-- Generator smoke test without creating or running any scripts.
+local ok,err=pcall(function()
+    local v=fresh()
+    v.blocks={{id="repeat",depth=0,args={"2"}},{id="print",depth=1,args={"test"}},{id="wait",depth=0,args={"1"}}}
+    local s=generate(v)
+    assert(string.find(s,"for _ = 1, 2 do",1,true))
+    assert(string.find(s,'print("test")',1,true))
+    assert(string.find(s,"task.wait(1)",1,true))
+end)
 render()
+if not ok then notice("Teste do gerador: "..tostring(err)) end
