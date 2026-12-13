@@ -6,6 +6,7 @@ import GameController
 import Metal
 import ObjectiveC
 import os
+import SafariServices
 import UIKit
 import UniformTypeIdentifiers
 
@@ -1929,7 +1930,16 @@ private final class RustudioIosBridge: NSObject {
     func openURL(_ urlStr: String) {
         guard let url = URL(string: urlStr) else { return }
         DispatchQueue.main.async {
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            // A system-managed Safari browser keeps the editor process foregrounded
+            // during loopback OAuth. Never inspect browser content or cookies.
+            if url.scheme == "https", url.host == "auth.openai.com",
+               url.path == "/api/accounts/authorize",
+               let presenter = self.topViewController() {
+                let browser = SFSafariViewController(url: url)
+                presenter.present(browser, animated: true)
+            } else {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            }
         }
     }
 

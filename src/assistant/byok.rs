@@ -24,10 +24,11 @@ pub enum AssistantProvider {
     Anthropic,
     OpenAI,
     Gemini,
+    ChatGpt,
 }
 
 impl AssistantProvider {
-    pub const ALL: [Self; 4] = [Self::Roblox, Self::Anthropic, Self::OpenAI, Self::Gemini];
+    pub const ALL: [Self; 5] = [Self::Roblox, Self::Anthropic, Self::OpenAI, Self::Gemini, Self::ChatGpt];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -35,6 +36,7 @@ impl AssistantProvider {
             Self::Anthropic => "Anthropic",
             Self::OpenAI => "OpenAI",
             Self::Gemini => "Gemini",
+            Self::ChatGpt => "ChatGPT plan",
         }
     }
 
@@ -44,6 +46,7 @@ impl AssistantProvider {
             Self::Anthropic => "Anthropic",
             Self::OpenAI => "OpenAI / Compatible",
             Self::Gemini => "Google Gemini",
+            Self::ChatGpt => "ChatGPT (Subscription)",
         }
     }
 
@@ -53,6 +56,7 @@ impl AssistantProvider {
             Self::Anthropic => Some("ANTHROPIC_API_KEY"),
             Self::OpenAI => Some("OPENAI_API_KEY"),
             Self::Gemini => Some("GEMINI_API_KEY"),
+            Self::ChatGpt => None,
         }
     }
 
@@ -74,7 +78,7 @@ pub struct ModelOption {
 pub fn known_context_window(provider: AssistantProvider, model: &str) -> u64 {
     let m = model.trim().to_ascii_lowercase();
     match provider {
-        AssistantProvider::Roblox => 128_000,
+        AssistantProvider::Roblox | AssistantProvider::ChatGpt => 128_000,
         AssistantProvider::Anthropic => {
             if m.contains("1m") {
                 1_000_000
@@ -132,6 +136,7 @@ pub struct ByokConfig {
     pub openai_base_url: String,
     pub gemini_api_key: String,
     pub gemini_model: String,
+    pub chatgpt_model: String,
 }
 
 impl Default for ByokConfig {
@@ -145,6 +150,7 @@ impl Default for ByokConfig {
             openai_base_url: "https://api.openai.com/v1".into(),
             gemini_api_key: String::new(),
             gemini_model: String::new(),
+            chatgpt_model: String::new(),
         }
     }
 }
@@ -156,6 +162,7 @@ impl ByokConfig {
             AssistantProvider::Anthropic => self.anthropic_model.trim(),
             AssistantProvider::OpenAI => self.openai_model.trim(),
             AssistantProvider::Gemini => self.gemini_model.trim(),
+            AssistantProvider::ChatGpt => self.chatgpt_model.trim(),
         }
     }
 
@@ -165,6 +172,7 @@ impl ByokConfig {
             AssistantProvider::Anthropic => self.anthropic_model.trim(),
             AssistantProvider::OpenAI => self.openai_model.trim(),
             AssistantProvider::Gemini => self.gemini_model.trim(),
+            AssistantProvider::ChatGpt => self.chatgpt_model.trim(),
         }
     }
 
@@ -174,6 +182,7 @@ impl ByokConfig {
             AssistantProvider::Anthropic => self.anthropic_model = model,
             AssistantProvider::OpenAI => self.openai_model = model,
             AssistantProvider::Gemini => self.gemini_model = model,
+            AssistantProvider::ChatGpt => self.chatgpt_model = model,
         }
     }
 
@@ -181,6 +190,10 @@ impl ByokConfig {
     pub fn has_credentials_for(&self, provider: AssistantProvider) -> bool {
         match provider {
             AssistantProvider::Roblox => false,
+            AssistantProvider::ChatGpt => {
+                #[cfg(not(target_arch = "wasm32"))] { super::chatgpt::ready() }
+                #[cfg(target_arch = "wasm32")] { false }
+            },
             AssistantProvider::OpenAI => {
                 if self.effective_api_key(AssistantProvider::OpenAI).is_some() {
                     return true;
@@ -196,6 +209,8 @@ impl ByokConfig {
 
     /// Stable fingerprint of a provider's credentials + endpoint, used to detect key edits.
     pub fn credential_fingerprint(&self, provider: AssistantProvider) -> String {
+        #[cfg(not(target_arch = "wasm32"))]
+        if provider == AssistantProvider::ChatGpt { return super::chatgpt::fingerprint(); }
         let key = self.effective_api_key(provider).unwrap_or_default();
         if provider == AssistantProvider::OpenAI {
             format!("{}|{}", self.openai_base_url.trim(), key.len())
@@ -208,7 +223,7 @@ impl ByokConfig {
     /// Returns the effective API key for `provider` (saved config, or env var fallback on native).
     pub fn effective_api_key(&self, provider: AssistantProvider) -> Option<String> {
         let saved = match provider {
-            AssistantProvider::Roblox => return None,
+            AssistantProvider::Roblox | AssistantProvider::ChatGpt => return None,
             AssistantProvider::Anthropic => self.anthropic_api_key.trim(),
             AssistantProvider::OpenAI => self.openai_api_key.trim(),
             AssistantProvider::Gemini => self.gemini_api_key.trim(),
@@ -353,6 +368,7 @@ fn prepare_request(
     let model = cfg.active_model().to_string();
     match cfg.provider {
         AssistantProvider::Roblox => Err("BYOK request called with Roblox provider".into()),
+        AssistantProvider::ChatGpt => Err("ChatGPT uses a separate native Responses transport".into()),
         AssistantProvider::Anthropic => {
             let api_key = cfg
                 .effective_api_key(AssistantProvider::Anthropic)
@@ -939,7 +955,7 @@ impl SseDecoder {
             AssistantProvider::Anthropic => self.handle_anthropic(&v, out),
             AssistantProvider::OpenAI => self.handle_openai(&v, out),
             AssistantProvider::Gemini => self.handle_gemini(&v, out),
-            AssistantProvider::Roblox => {}
+            AssistantProvider::Roblox | AssistantProvider::ChatGpt => {}
         }
     }
 
@@ -1316,6 +1332,9 @@ where
     use std::io::Read;
     use std::sync::atomic::Ordering;
 
+    if cfg.provider == AssistantProvider::ChatGpt {
+        return super::chatgpt::stream(cfg.active_model(), system, messages, tools, cancel, on_event);
+    }
     let prep = prepare_request(cfg, system, messages, tools)?;
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(300)))
@@ -1527,6 +1546,7 @@ fn prepare_models_request(
 ) -> Result<(String, Vec<(String, String)>, bool), String> {
     match provider {
         AssistantProvider::Roblox => Err("Roblox provider uses auto model".into()),
+        AssistantProvider::ChatGpt => Err("ChatGPT uses separate native model discovery".into()),
         AssistantProvider::Anthropic => {
             let api_key = cfg
                 .effective_api_key(AssistantProvider::Anthropic)
@@ -1580,6 +1600,7 @@ pub fn parse_models_response(
         .map_err(|e| format!("Invalid {} models response: {e}", provider.label()))?;
     match provider {
         AssistantProvider::Roblox => Ok(Vec::new()),
+        AssistantProvider::ChatGpt => Err("ChatGPT uses separate model discovery".into()),
         AssistantProvider::Anthropic => {
             let arr = v
                 .get("data")
@@ -1726,6 +1747,7 @@ pub fn fetch_models_native(
     cfg: &ByokConfig,
     provider: AssistantProvider,
 ) -> Result<Vec<ModelOption>, String> {
+    if provider == AssistantProvider::ChatGpt { return super::chatgpt::models(); }
     let (url, headers, is_official_openai) = prepare_models_request(cfg, provider)?;
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(20)))

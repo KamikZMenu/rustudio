@@ -64,6 +64,9 @@ notify = "8"
 # services domain: HttpService (real HTTP), EncodingService (zstd, hashes)
 ureq = "3"
 dirs = "6"
+base64 = "0.22"
+ring = "0.17"
+url = "2"
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
 # HttpService:CreateWebStreamClient (WebSocket type)

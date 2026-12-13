@@ -534,7 +534,7 @@ impl Editor {
             return if self.assistant.byok.is_byok_ready() {
                 (OK_GREEN, format!("{prov} ({model}) · Full MCP"))
             } else {
-                (theme::warn(), format!("{prov}: API key needed"))
+                (theme::warn(), format!("{prov}: connection or model needed"))
             };
         }
         roblox_conn_status_dot(
@@ -651,6 +651,7 @@ impl Editor {
                 AssistantProvider::Anthropic,
                 AssistantProvider::OpenAI,
                 AssistantProvider::Gemini,
+                AssistantProvider::ChatGpt,
             ]
             .into_iter()
             .find(|&p| self.assistant.byok.has_credentials_for(p))
@@ -668,7 +669,7 @@ impl Editor {
                     ui.label(RichText::new("AI Assistant").size(15.0).strong().color(text_bright()));
                     ui.add_space(4.0);
                     ui.label(
-                        RichText::new("Sign in to Roblox to use Studio Assistant, or bring your own API key (Anthropic, OpenAI, Gemini) with full MCP access.")
+                        RichText::new("Sign in to Roblox, connect your ChatGPT plan, or bring your own API key to use the AI Assistant.")
                             .size(12.0)
                             .color(text_muted()),
                     );
@@ -677,7 +678,7 @@ impl Editor {
                         self.game.account.open = true;
                     }
                     ui.add_space(8.0);
-                    if pill_button(ui, "Use your own API key", pill_bg(), text_bright()).clicked() {
+                    if pill_button(ui, "Connect ChatGPT or API key", pill_bg(), text_bright()).clicked() {
                         self.assistant.settings_open = true;
                     }
                 });
@@ -1322,7 +1323,7 @@ impl Editor {
                     }
 
                     ui.separator();
-                    if menu_row_btn(ui, W, "adjustments-horizontal", "API keys…", false) {
+                    if menu_row_btn(ui, W, "adjustments-horizontal", "AI providers…", false) {
                         open_byok_settings = true;
                         ui.close();
                     }
@@ -1393,7 +1394,7 @@ impl Editor {
                             }
                             ui.add_space(6.0);
                             ui.label(
-                                RichText::new("API keys")
+                                RichText::new("AI providers")
                                     .size(13.5)
                                     .strong()
                                     .color(text_bright()),
@@ -1406,6 +1407,57 @@ impl Editor {
                         });
                         ui.add_space(12.0);
 
+                        #[cfg(not(target_arch = "wasm32"))]
+                        {
+                            let st = super::chatgpt::status();
+                            Frame::new().fill(composer_bg()).corner_radius(CornerRadius::same(8))
+                                .stroke(Stroke::new(1.0, border_subtle())).inner_margin(Margin::same(10))
+                                .show(ui, |ui| {
+                                    ui.label(RichText::new("ChatGPT (Subscription) · Experimental").strong());
+                                    ui.label("Use your eligible ChatGPT plan for local editor AI requests. No API key required.");
+                                    if st.busy { ui.spinner(); ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)); }
+                                    if !st.notice.is_empty() { ui.label(st.notice.as_str()); }
+                                    let enabled = !st.busy && !self.assistant.is_busy();
+                                    ui.add_enabled_ui(enabled, |ui| {
+                                        for (i, label, ready) in &st.accounts {
+                                            ui.horizontal_wrapped(|ui| {
+                                                ui.label(format!("{}{}", if st.active == Some(*i) { "Active: " } else { "" }, label));
+                                                if *ready {
+                                                    if ui.button("Use account").clicked() {
+                                                        match super::chatgpt::select(*i) {
+                                                            Ok(()) => { switched_prov = Some(AssistantProvider::ChatGpt); self.assistant.byok.chatgpt_model.clear(); changed = true; refresh_now = true; },
+                                                            Err(e) => self.assistant.last_error = Some(e),
+                                                        }
+                                                    }
+                                                } else if ui.button("Reconnect").clicked() {
+                                                    match super::chatgpt::begin_login(Some(*i)) {
+                                                        Ok(url) => open_chatgpt_browser(ui, &url),
+                                                        Err(e) => self.assistant.last_error = Some(e),
+                                                    }
+                                                }
+                                            });
+                                        }
+                                        if ui.button("Continue with ChatGPT").clicked() {
+                                            match super::chatgpt::begin_login(None) {
+                                                Ok(url) => open_chatgpt_browser(ui, &url),
+                                                Err(e) => self.assistant.last_error = Some(e),
+                                            }
+                                        }
+                                        if st.active.is_some() && ui.button("Sign out of active account").clicked() {
+                                            if let Err(e) = super::chatgpt::sign_out() { self.assistant.last_error = Some(e); }
+                                        }
+                                    });
+                                    if super::chatgpt::ready() {
+                                        ui.label("Using ChatGPT plan · choose a model in the chat picker");
+                                        if let Some(err) = self.assistant.models_error.get(&AssistantProvider::ChatGpt) { ui.label(err.as_str()); }
+                                        if let Some(models) = self.assistant.models.get(&AssistantProvider::ChatGpt) {
+                                            ui.label(format!("{} available models", models.len()));
+                                        }
+                                    }
+                                    if ui.link("Manage usage").clicked() { open_chatgpt_browser(ui, super::chatgpt::USAGE); }
+                                });
+                            ui.add_space(8.0);
+                        }
                         for prov in [
                             AssistantProvider::Anthropic,
                             AssistantProvider::OpenAI,
@@ -1455,13 +1507,13 @@ impl Editor {
                                         AssistantProvider::Gemini => {
                                             &mut self.assistant.byok.gemini_api_key
                                         }
-                                        AssistantProvider::Roblox => unreachable!(),
+                                        AssistantProvider::Roblox | AssistantProvider::ChatGpt => unreachable!(),
                                     };
                                     let hint = match prov {
                                         AssistantProvider::Anthropic => "sk-ant-…",
                                         AssistantProvider::OpenAI => "sk-…",
                                         AssistantProvider::Gemini => "AIza…",
-                                        AssistantProvider::Roblox => "",
+                                        AssistantProvider::Roblox | AssistantProvider::ChatGpt => "",
                                     };
                                     let key_resp = ui.add_sized(
                                         Vec2::new(inner_w, 26.0),
@@ -1585,7 +1637,7 @@ impl Editor {
                     Some(format!("{prov} · Pick a model from the model selector"))
                 }
             } else {
-                Some(format!("{prov} selected — add your API key in API keys"))
+                Some(format!("{prov} selected — connect in AI providers"))
             }
         } else {
             roblox_footer_caption(&self.assistant.conn_state)
@@ -2042,6 +2094,7 @@ impl Editor {
                                                     AssistantProvider::Anthropic,
                                                     AssistantProvider::OpenAI,
                                                     AssistantProvider::Gemini,
+                                                    AssistantProvider::ChatGpt,
                                                 ] {
                                                     if !self.assistant.byok.has_credentials_for(prov)
                                                     {
@@ -2119,7 +2172,7 @@ impl Editor {
                                                         if shown == 0 {
                                                             ui.label(
                                                                 RichText::new(if list.is_empty() {
-                                                                    "No models returned by API key."
+                                                                    "No models returned by provider."
                                                                 } else {
                                                                     "No matching models."
                                                                 })
@@ -2134,7 +2187,7 @@ impl Editor {
                                                     ui.add_space(6.0);
                                                     ui.label(
                                                         RichText::new(
-                                                            "Add an Anthropic, OpenAI, or Gemini API key to list all models on your key with full MCP access.",
+                                                            "Connect ChatGPT or configure an API key in AI providers to discover models.",
                                                         )
                                                         .size(11.0)
                                                         .color(text_faint()),
@@ -2147,7 +2200,7 @@ impl Editor {
                                             ui,
                                             W,
                                             "adjustments-horizontal",
-                                            "API keys…",
+                                            "AI providers…",
                                             false,
                                         ) {
                                             open_cfg = true;
@@ -4889,4 +4942,12 @@ fn roblox_footer_caption(state: &ConnState) -> Option<String> {
         ConnState::Error(_) => Some("Connection issue — check ⋯ menu".to_string()),
         ConnState::Connected | ConnState::SignedOut => None,
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open_chatgpt_browser(ui: &egui::Ui, url: &str) {
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    { let _ = ui; crate::android_bridge::open_url(url); }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
 }
